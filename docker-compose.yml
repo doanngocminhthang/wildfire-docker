@@ -1,0 +1,200 @@
+###############################################################################
+#  🔥 Wildfire Early Warning System — Docker Compose
+#  Hệ thống cảnh báo sớm cháy rừng
+#
+#  Services:
+#    - mosquitto      : MQTT broker (sensor data ingestion)
+#    - timescaledb    : PostgreSQL + TimescaleDB (time-series storage)
+#    - geoserver      : GIS / remote sensing map server
+#    - api            : FastAPI gateway (REST + MQTT consumer)
+#    - ai-service     : ML inference (Random Forest fire risk)
+#    - dashboard      : Next.js monitoring UI
+#    - sensor-sim     : IoT sensor simulator
+#    - grafana        : Metrics & visualization
+###############################################################################
+
+services:
+  # ─── MQTT Broker ──────────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: wf-mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+      - "${MQTT_WS_PORT:-9001}:9001"
+    volumes:
+      - ./config/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - wildfire-net
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -W 3 | grep -q . || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ─── TimescaleDB (PostgreSQL + time-series) ───────────────────
+  timescaledb:
+    image: timescale/timescaledb-ha:pg16
+    container_name: wf-timescaledb
+    restart: unless-stopped
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wildfire_db}
+      POSTGRES_USER: ${POSTGRES_USER:-wildfire}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wildfire_secret}
+    volumes:
+      - ./config/timescaledb/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - timescaledb_data:/home/postgres/pgdata/data
+    networks:
+      - wildfire-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wildfire} -d ${POSTGRES_DB:-wildfire_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ─── GeoServer (viễn trắc / remote sensing) ──────────────────
+  geoserver:
+    image: kartoza/geoserver:2.25.2
+    container_name: wf-geoserver
+    restart: unless-stopped
+    ports:
+      - "${GEOSERVER_PORT:-8080}:8080"
+    environment:
+      GEOSERVER_ADMIN_USER: ${GEOSERVER_ADMIN_USER:-admin}
+      GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:-geoserver}
+      STABLE_EXTENSIONS: "vectortiles-plugin,wps-plugin"
+      COMMUNITY_EXTENSIONS: ""
+    volumes:
+      - geoserver_data:/opt/geoserver/data_dir
+    networks:
+      - wildfire-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/geoserver/web/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 5
+
+  # ─── API Gateway (FastAPI) ────────────────────────────────────
+  api:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+    container_name: wf-api
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wildfire}:${POSTGRES_PASSWORD:-wildfire_secret}@timescaledb:5432/${POSTGRES_DB:-wildfire_db}
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      AI_SERVICE_URL: http://ai-service:8001
+      CORS_ORIGINS: http://localhost:3000,http://dashboard:3000
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./services/api:/app
+    networks:
+      - wildfire-net
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+
+  # ─── AI / ML Inference Service ────────────────────────────────
+  ai-service:
+    build:
+      context: ./services/ai-service
+      dockerfile: Dockerfile
+    container_name: wf-ai-service
+    restart: unless-stopped
+    ports:
+      - "${AI_PORT:-8001}:8001"
+    environment:
+      MODEL_PATH: /app/wildfire_model.joblib
+    volumes:
+      - ai_models:/app/models
+    networks:
+      - wildfire-net
+
+  # ─── Dashboard (Next.js) ──────────────────────────────────────
+  dashboard:
+    build:
+      context: ./services/dashboard
+      dockerfile: Dockerfile
+    container_name: wf-dashboard
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-3000}:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-8000}/api/v1
+    networks:
+      - wildfire-net
+    depends_on:
+      - api
+
+  # ─── Sensor Simulator ────────────────────────────────────────
+  sensor-sim:
+    build:
+      context: ./services/sensor-simulator
+      dockerfile: Dockerfile
+    container_name: wf-sensor-sim
+    restart: unless-stopped
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      SENSOR_INTERVAL: ${SENSOR_INTERVAL:-10}
+      FIRE_EVENT_CHANCE: ${FIRE_EVENT_CHANCE:-0.05}
+    networks:
+      - wildfire-net
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    profiles:
+      - simulator
+
+  # ─── Grafana (Monitoring & Visualization) ─────────────────────
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: wf-grafana
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-wildfire}
+      GF_USERS_ALLOW_SIGN_UP: false
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks:
+      - wildfire-net
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+
+# ─── Networks ─────────────────────────────────────────────────
+networks:
+  wildfire-net:
+    driver: bridge
+    name: wildfire-network
+
+# ─── Volumes ──────────────────────────────────────────────────
+volumes:
+  timescaledb_data:
+    name: wf-timescaledb-data
+  mosquitto_data:
+    name: wf-mosquitto-data
+  mosquitto_log:
+    name: wf-mosquitto-log
+  geoserver_data:
+    name: wf-geoserver-data
+  grafana_data:
+    name: wf-grafana-data
+  ai_models:
+    name: wf-ai-models
