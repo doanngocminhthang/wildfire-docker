@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Lỗ hổng bảo mật
+    url: https://github.com/doanngocminhthang/wildfire-docker/blob/main/docs/security.md
+    about: Vui lòng KHÔNG mở issue công khai cho lỗ hổng. Liên hệ maintainer theo hướng dẫn trong docs/security.md.
+  - name: Tài liệu phát triển
+    url: https://github.com/doanngocminhthang/wildfire-docker/blob/main/CONTRIBUTING.md
+    about: Đọc trước khi đóng góp.

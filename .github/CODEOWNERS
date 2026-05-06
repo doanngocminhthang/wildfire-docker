@@ -1,0 +1,30 @@
+# Code owners — review tự động cho từng vùng.
+# Cập nhật GitHub handle thật khi đội đã ổn định.
+# Cú pháp: <pattern> <owner1> <owner2>...
+
+# Mặc định: maintainer dự án
+*                                @doanngocminhthang
+
+# Backend / API
+/services/api/                   @doanngocminhthang
+
+# AI / ML
+/services/ai-service/            @doanngocminhthang
+
+# Dashboard
+/services/dashboard/             @doanngocminhthang
+
+# Simulator & dữ liệu thử
+/services/sensor-simulator/      @doanngocminhthang
+
+# Hạ tầng / DevOps
+/docker-compose.yml              @doanngocminhthang
+/Makefile                        @doanngocminhthang
+/scripts/                        @doanngocminhthang
+/.github/                        @doanngocminhthang
+/config/                         @doanngocminhthang
+
+# Tài liệu
+/docs/                           @doanngocminhthang
+/README.md                       @doanngocminhthang
+/CONTRIBUTING.md                 @doanngocminhthang
