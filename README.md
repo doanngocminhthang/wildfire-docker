@@ -219,6 +219,21 @@ wildfire-docker/
 - [ ] Tích hợp Telegram/SMS alerting
 - [ ] Kết nối cảm biến thực (ESP32 + LoRa)
 
+## Quy trình phát triển
+
+Tất cả tài liệu cộng tác nằm trong [`docs/`](./docs):
+
+- [`CONTRIBUTING.md`](./CONTRIBUTING.md) — chiến lược nhánh, commit, PR, review, DoR/DoD, release.
+- [`docs/dev-process.md`](./docs/dev-process.md) — sơ đồ vòng đời từ ý tưởng đến production.
+- [`docs/development.md`](./docs/development.md) — dựng môi trường local, biến môi trường, lệnh thường dùng, xử lý sự cố.
+- [`docs/architecture.md`](./docs/architecture.md) — modular monolith và các domain (stations, observations, alerts, GIS, camera-AI, drone, reporting).
+- [`docs/deployment.md`](./docs/deployment.md) — triển khai staging/production, backup, rollback, vận hành hàng ngày.
+- [`docs/runbook.md`](./docs/runbook.md) — xử lý sự cố vận hành.
+- [`docs/security.md`](./docs/security.md) — checklist & quy tắc bảo mật.
+- [`CHANGELOG.md`](./CHANGELOG.md) — lịch sử thay đổi.
+
+CI tự động: xem `.github/workflows/ci.yml` (validate compose, lint/test Python, build dashboard, build images, kiểm tra docs).
+
 ## License
 
 MIT
